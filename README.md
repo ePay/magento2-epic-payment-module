@@ -1,6 +1,6 @@
 # ePay Payment Solutions - Gateway for Magento 2
 
-**Version:** 4.0.40
+**Version:** 4.0.41
 **License:** MIT
 
 Integrates the ePay payment gateway with Magento 2.
@@ -43,7 +43,7 @@ php bin/magento setup:upgrade
 php bin/magento cache:flush
 ```
 
-Then configure the payment method in **Stores > Configuration > Sales > Payment Methods > ePay Payment Solutions**.
+Then configure and enable the payment method in **Stores > Configuration > Sales > Payment Methods > ePay Payment Solutions**.
 
 ## Configuration
 
@@ -84,6 +84,10 @@ All payment transactions are handled by ePay Payment Solutions.
 - Service API endpoint: <https://payments.epay.eu>
 
 ## Changelog
+
+### 4.0.41
+
+- Disabled the main ePay payment method by default; merchants must now enable it explicitly in Magento configuration.
 
 ### 4.0.40
 

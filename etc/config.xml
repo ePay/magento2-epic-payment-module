@@ -4,7 +4,7 @@
     <default>
         <payment>
             <epayepicpayment>
-                <active>1</active>
+                <active>0</active>
                 <model>Epay\Magento2EpicPaymentModule\Model\PaymentMethod</model>
                 <title>ePay EPIC</title>
                 <card_logos>visa,mastercard,dankort,american_express,diners_club,discover,jcb,maestro</card_logos>
