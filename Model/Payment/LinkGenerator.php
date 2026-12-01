@@ -7,6 +7,7 @@ use Magento\Catalog\Model\CategoryFactory;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\UrlInterface;
+use Magento\Sales\Api\OrderRepositoryInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Store\Model\ScopeInterface;
@@ -35,19 +36,22 @@ class LinkGenerator
     private CategoryFactory $categoryFactory;
     private EpayHandler $epayHandler;
     private EpayPaymentHelper $epayPaymentHelper;
+    private OrderRepositoryInterface $orderRepository;
 
     public function __construct(
         StoreManagerInterface $storeManager,
         ScopeConfigInterface $scopeConfig,
         CategoryFactory $categoryFactory,
         EpayHandler $epayHandler,
-        EpayPaymentHelper $epayPaymentHelper
+        EpayPaymentHelper $epayPaymentHelper,
+        OrderRepositoryInterface $orderRepository
     ) {
         $this->storeManager = $storeManager;
         $this->scopeConfig = $scopeConfig;
         $this->categoryFactory = $categoryFactory;
         $this->epayHandler = $epayHandler;
         $this->epayPaymentHelper = $epayPaymentHelper;
+        $this->orderRepository = $orderRepository;
     }
 
     public function supportsPaymentMethod(string $paymentMethodCode): bool
@@ -208,6 +212,12 @@ class LinkGenerator
             }
 
             throw new LocalizedException(__($errorMessage));
+        }
+
+        $sessionId = trim((string)($result->session->id ?? ''));
+        if ($sessionId !== '') {
+            $order->getPayment()->setAdditionalInformation('epay_payment_session_id', $sessionId);
+            $this->orderRepository->save($order);
         }
 
         return (string)$result->{$urlProperty};

@@ -190,6 +190,18 @@ class EpayHandler
         return $result;
     }
 
+    public function getPaymentSession(string $sessionId): object
+    {
+        $endpointUrl = $this->base_url . '/public/api/v1/sessions/' . rawurlencode($sessionId);
+        $response = json_decode($this->get($endpointUrl));
+
+        if (!is_object($response)) {
+            throw new LocalizedException(__('The ePay payment session could not be verified.'));
+        }
+
+        return $response;
+    }
+
     private function post(string $endpointUrl, array $data, array $additionalHeaders = [], string $operation = 'request'): string
     {
         $jsonData = json_encode($data);
@@ -255,9 +267,12 @@ class EpayHandler
         return $response;
     }
 
-    private function get($endpoint_URL)
+    private function get($endpoint_URL): string
     {
         $ch = curl_init($endpoint_URL);
+        if ($ch === false) {
+            throw new LocalizedException(__('The ePay connection could not be initialized.'));
+        }
 
         curl_setopt($ch, CURLOPT_HTTPHEADER, [
             'Accept: application/json',
@@ -267,19 +282,30 @@ class EpayHandler
         ]);
 
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, self::CONNECT_TIMEOUT_SECONDS);
+        curl_setopt($ch, CURLOPT_TIMEOUT, self::REQUEST_TIMEOUT_SECONDS);
         
         $result = curl_exec($ch);
-        $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlError = curl_error($ch);
+        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
-        if($http_code == "200")
-        {
-            return $result;
-        }
-        else
-        {
-            return $result;
+        if ($result === false) {
+            $this->logger->error('ePay request failed before receiving a response', [
+                'operation' => 'get',
+                'curl_error' => $curlError,
+            ]);
+            throw new LocalizedException(__('The ePay payment status could not be verified.'));
         }
 
+        if ($httpCode < 200 || $httpCode >= 300) {
+            $this->logger->error('ePay request returned an unsuccessful HTTP status', [
+                'operation' => 'get',
+                'http_status' => $httpCode,
+            ]);
+            throw new LocalizedException(__('The ePay payment status could not be verified.'));
+        }
+
+        return $result;
     }
 
     private function delete($endpoint_URL)

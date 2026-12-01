@@ -1,6 +1,8 @@
 <?php
 namespace Epay\Magento2EpicPaymentModule\Controller\Payment;
 
+use Epay\Magento2EpicPaymentModule\Model\Payment\EpayHandler;
+use Epay\Magento2EpicPaymentModule\Model\Payment\PaymentRegistrationChecker;
 use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Framework\App\Action\Action;
 use Magento\Framework\App\Action\Context;
@@ -21,16 +23,26 @@ class Cancel extends Action
     /** @var ScopeConfigInterface */
     protected $scopeConfig;
 
+    /** @var EpayHandler */
+    protected $epayHandler;
+
+    /** @var PaymentRegistrationChecker */
+    protected $paymentRegistrationChecker;
+
     public function __construct(
         Context $context,
         CheckoutSession $checkoutSession,
         OrderRepositoryInterface $orderRepository,
-        ScopeConfigInterface $scopeConfig
+        ScopeConfigInterface $scopeConfig,
+        EpayHandler $epayHandler,
+        PaymentRegistrationChecker $paymentRegistrationChecker
     ) {
         parent::__construct($context);
         $this->checkoutSession = $checkoutSession;
         $this->orderRepository = $orderRepository;
         $this->scopeConfig = $scopeConfig;
+        $this->epayHandler = $epayHandler;
+        $this->paymentRegistrationChecker = $paymentRegistrationChecker;
     }
 
     public function execute()
@@ -46,6 +58,18 @@ class Cancel extends Action
         try {
             $order = $this->orderRepository->get($orderId);
             $storeId = (int)$order->getStoreId();
+
+            if ($this->paymentRegistrationChecker->isPaymentRegistered($order)) {
+                return $resultRedirect->setPath('checkout/onepage/success');
+            }
+
+            if ($this->hasSuccessfulEpayPayment($order, $storeId)) {
+                $this->messageManager->addNoticeMessage(
+                    __('Your payment is being processed. Please wait.')
+                );
+
+                return $resultRedirect->setPath('epay/payment/accept');
+            }
 
             $orderStatusAfterCancelPayment = (string)$this->scopeConfig->getValue(
                 'payment/epayepicpayment/orderStatusAfterCancelPayment',
@@ -64,11 +88,36 @@ class Cancel extends Action
                 __('Payment was canceled and your cart has been restored.')
             );
         } catch (\Throwable $e) {
-            $this->messageManager->addErrorMessage(
-                __('Payment was canceled, but we could not restore your cart automatically.')
+            $this->messageManager->addNoticeMessage(
+                __('We are verifying your payment. Please wait before trying again.')
             );
+
+            return $resultRedirect->setPath('epay/payment/accept');
         }
 
         return $resultRedirect->setPath('checkout/cart');
+    }
+
+    private function hasSuccessfulEpayPayment(Order $order, int $storeId): bool
+    {
+        $sessionId = trim((string)$order->getPayment()->getAdditionalInformation('epay_payment_session_id'));
+        if ($sessionId === '') {
+            return false;
+        }
+
+        $apiKey = trim((string)$this->scopeConfig->getValue(
+            'payment/epayepicpayment/apikey',
+            ScopeInterface::SCOPE_STORE,
+            $storeId
+        ));
+        if ($apiKey === '') {
+            return false;
+        }
+
+        $this->epayHandler->setAuthData($apiKey);
+        $paymentSession = $this->epayHandler->getPaymentSession($sessionId);
+
+        return isset($paymentSession->transaction->state)
+            && $paymentSession->transaction->state === 'SUCCESS';
     }
 }
