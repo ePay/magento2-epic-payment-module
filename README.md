@@ -1,6 +1,6 @@
 # ePay Payment Solutions - Gateway for Magento 2
 
-**Version:** 4.0.41
+**Version:** 4.0.42
 **License:** MIT
 
 Integrates the ePay payment gateway with Magento 2.
@@ -84,6 +84,10 @@ All payment transactions are handled by ePay Payment Solutions.
 - Service API endpoint: <https://payments.epay.eu>
 
 ## Changelog
+
+### 4.0.42
+
+- Verify the ePay payment-session status before restoring a customer's cart after returning from the payment window, preventing a new checkout after a completed payment.
 
 ### 4.0.41
 
