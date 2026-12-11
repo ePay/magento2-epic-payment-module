@@ -13,6 +13,8 @@ use Magento\Sales\Api\Data\OrderAddressInterface;
 
 class EpayPaymentHelper extends AbstractHelper
 {
+    public const ORDER_PAYMENT_LOCK_PREFIX = 'epay_order_payment_';
+
     private ProductMetadataInterface $productMetadata;
     private ModuleListInterface $moduleList;
 

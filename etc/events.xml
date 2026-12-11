@@ -1,6 +1,10 @@
 <?xml version="1.0"?>
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <event name="sales_order_payment_capture">
+        <observer name="epayepicpayment_set_capture_invoice"
+                  instance="Epay\Magento2EpicPaymentModule\Observer\SetCaptureInvoice"/>
+    </event>
     <event name="sales_model_service_quote_submit_before">
         <observer name="epayepicpayment_disable_order_email"
                   instance="Epay\Magento2EpicPaymentModule\Observer\DisableOrderEmail"/>

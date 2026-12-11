@@ -1,6 +1,6 @@
 # ePay Payment Solutions - Gateway for Magento 2
 
-**Version:** 4.0.43
+**Version:** 4.0.45
 **License:** MIT
 
 Integrates the ePay payment gateway with Magento 2.
@@ -84,6 +84,20 @@ All payment transactions are handled by ePay Payment Solutions.
 - Service API endpoint: <https://payments.epay.eu>
 
 ## Changelog
+
+### 4.0.45
+
+- Support multiple partial captures against the same ePay authorization when the payment method and acquirer agreement allow it. Record each invoice capture as a separate Magento transaction with its own ePay operation ID.
+- Allow merchants to void the remaining authorization after a partial capture while preserving the amount already captured.
+- Preserve capture and void attempts across retries and reconcile uncertain results with ePay before submitting another operation. Run `bin/magento setup:upgrade` to create the payment-attempt table.
+
+### 4.0.44
+
+- Keep canceled orders canceled when ePay sends a late successful payment notification and log the order and transaction references for reconciliation.
+- Process expiry notifications only for the current payment session and matching Point of Sale on orders still awaiting payment. Ignore duplicate expiry notifications.
+- Return customers from the payment failure page to the cart without canceling the order.
+- Prevent the checkout redirect from starting another payment session for an order with a recorded payment. Reuse an existing payment window when ePay confirms the session is pending, and create a replacement only after confirmed expiry.
+- Disable full-page caching on the payment return page and show a neutral payment status when the checkout session is unavailable.
 
 ### 4.0.43
 

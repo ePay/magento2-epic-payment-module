@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<schema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Setup/Declaration/Schema/etc/schema.xsd">
+    <table name="epay_epic_payment_attempt" resource="default" engine="innodb" comment="ePay EPIC Payment Attempts">
+        <column xsi:type="varchar" name="transaction_id" length="64" nullable="false" comment="ePay Transaction ID"/>
+        <column xsi:type="varchar" name="operation_type" length="8" nullable="false" comment="Operation Type"/>
+        <column xsi:type="varchar" name="intent" length="64" nullable="false" comment="Magento Operation Intent"/>
+        <column xsi:type="varchar" name="request_key" length="64" nullable="false" comment="ePay Idempotency Key"/>
+        <column xsi:type="varchar" name="operation_id" length="64" nullable="true" comment="ePay Operation ID"/>
+        <column xsi:type="bigint" name="amount" unsigned="true" nullable="false" comment="Amount in Minor Units"/>
+        <column xsi:type="bigint" name="captured_before" unsigned="true" nullable="false" comment="Previously Captured Amount"/>
+        <column xsi:type="bigint" name="voided_before" unsigned="true" nullable="false" comment="Previously Voided Amount"/>
+        <column xsi:type="bigint" name="created_at" unsigned="true" nullable="false" comment="Creation Time as Unix Timestamp"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="transaction_id"/>
+        </constraint>
+    </table>
+</schema>

@@ -36,27 +36,28 @@ class Accept extends Action
     {
         $orderId = (int)$this->checkoutSession->getLastOrderId();
         if ($orderId <= 0) {
-            return $this->createPaymentResultPage(true);
+            return $this->createPaymentResultPage(false);
         }
 
         $order = $this->orderRepository->get($orderId);
         if (!$this->paymentRegistrationChecker->isPaymentRegistered($order)) {
-            return $this->createPaymentResultPage(false);
+            return $this->createPaymentResultPage(true);
         }
 
         return $this->_redirect('checkout/onepage/success');
     }
 
-    private function createPaymentResultPage(bool $isPaymentCompleted): Page
+    private function createPaymentResultPage(bool $hasCheckoutOrder): Page
     {
         $resultPage = $this->resultPageFactory->create();
+        $resultPage->setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0', true);
         $resultPage->getConfig()->getTitle()->set(
-            $isPaymentCompleted ? __('Payment completed') : __('Payment being processed')
+            $hasCheckoutOrder ? __('Payment being processed') : __('Payment status unavailable')
         );
 
         $block = $resultPage->getLayout()->getBlock('epay.payment.pending');
         if ($block) {
-            $block->setData('is_payment_completed', $isPaymentCompleted);
+            $block->setData('has_checkout_order', $hasCheckoutOrder);
         }
 
         return $resultPage;

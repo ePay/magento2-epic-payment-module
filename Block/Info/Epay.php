@@ -58,9 +58,9 @@ class Epay extends Info
 
     public function getTransactionId(): ?string
     {
-        $lastTransId = $this->getInfo()->getLastTransId();
-        if ($lastTransId) {
-            return $lastTransId;
+        $reference = \Epay\Magento2EpicPaymentModule\Model\Payment\PaymentRegistrationChecker::getTransactionId($this->getInfo());
+        if ($reference !== '') {
+            return $reference;
         }
 
         return $this->getInfo()->getTransactionId();
