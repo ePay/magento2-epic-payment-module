@@ -31,7 +31,7 @@ class EpayHandler
         $this->epay_pos = $posid;
     }
 
-    public function createPaymentRequest($orderId, $amountMinorUnits, $currency, $instantCapture, $successUrl, $returnUrl=null, $failureUrl=null, $notificationUrl=null, $ageVerificationMinimumAge=null, $ageVerificationCountry=null, $customerId=null, $customerData=null, $orderLines=null, array $allowedPaymentMethods = [], bool $isPaymentLink = false)
+    public function createPaymentRequest($orderId, $amountMinorUnits, $currency, $instantCapture, $successUrl, $returnUrl=null, $failureUrl=null, $notificationUrl=null, $ageVerificationMinimumAge=null, $ageVerificationCountry=null, $customerId=null, $customerData=null, $orderLines=null, array $allowedPaymentMethods = [], bool $isPaymentLink = false, ?string $idempotencyKey = null)
     {
         $ePayParameters = array(
             "reference" => preg_replace('/[^A-Za-z0-9._-]/', '', (string)$orderId),
@@ -79,9 +79,8 @@ class EpayHandler
         $endpoint_URL = $this->base_url . ($isPaymentLink
             ? '/public/api/v1/payment-links'
             : '/public/api/v1/cit');
-        $headers = $isPaymentLink
-            ? ['Idempotency-Key' => hash('sha256', (string)$orderId)]
-            : [];
+        $idempotencyKey = $isPaymentLink ? hash('sha256', (string)$orderId) : $idempotencyKey;
+        $headers = $idempotencyKey !== null ? ['Idempotency-Key' => $idempotencyKey] : [];
         $result = $this->post($endpoint_URL, $ePayParameters, $headers);
 
         return json_decode($result);

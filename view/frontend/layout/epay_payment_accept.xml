@@ -5,6 +5,7 @@
         <referenceContainer name="content">
             <block class="Magento\Framework\View\Element\Template"
                    name="epay.payment.pending"
+                   cacheable="false"
                    template="Epay_Magento2EpicPaymentModule::payment/pending.phtml"/>
         </referenceContainer>
     </body>

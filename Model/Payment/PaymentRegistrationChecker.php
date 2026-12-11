@@ -7,6 +7,16 @@ use Magento\Sales\Api\Data\OrderInterface;
 
 class PaymentRegistrationChecker
 {
+    public function hasPaymentReference(OrderInterface $order): bool
+    {
+        $payment = $order->getPayment();
+
+        return $payment && (
+            trim((string)$payment->getLastTransId()) !== ''
+            || trim((string)$payment->getAdditionalInformation('epay_payment_id')) !== ''
+        );
+    }
+
     public function isPaymentRegistered(OrderInterface $order): bool
     {
         $payment = $order->getPayment();

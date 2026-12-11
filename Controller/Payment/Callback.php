@@ -4,6 +4,7 @@ namespace Epay\Magento2EpicPaymentModule\Controller\Payment;
 
 use Epay\Magento2EpicPaymentModule\Helper\EpayPaymentHelper;
 use Epay\Magento2EpicPaymentModule\Model\Config\Source\SurchargeMode;
+use Epay\Magento2EpicPaymentModule\Model\Payment\PaymentRegistrationChecker;
 use Magento\Framework\App\Action\Action;
 use Magento\Framework\App\Action\Context;
 use Magento\Framework\App\CsrfAwareActionInterface;
@@ -11,8 +12,11 @@ use Magento\Framework\Api\SearchCriteriaBuilderFactory;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\Request\InvalidRequestException;
+use Magento\Framework\Lock\LockManagerInterface;
 use Magento\Checkout\Model\Session as CheckoutSession;
+use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Sales\Api\OrderRepositoryInterface;
+use Magento\Sales\Model\Order;
 use Magento\Sales\Model\Order\ItemFactory;
 use Magento\Sales\Model\Order\Email\Sender\OrderSender;
 use Magento\Framework\App\Config\ScopeConfigInterface;
@@ -30,6 +34,8 @@ class Callback extends Action implements CsrfAwareActionInterface
     private ScopeConfigInterface $scopeConfig;
     private SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory;
     private ItemFactory $orderItemFactory;
+    private LockManagerInterface $lockManager;
+    private PaymentRegistrationChecker $paymentRegistrationChecker;
 
     public function __construct(
         Context $context,
@@ -40,7 +46,9 @@ class Callback extends Action implements CsrfAwareActionInterface
         EpayPaymentHelper $epayPaymentHelper,
         ScopeConfigInterface $scopeConfig,
         SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory,
-        ItemFactory $orderItemFactory
+        ItemFactory $orderItemFactory,
+        LockManagerInterface $lockManager,
+        PaymentRegistrationChecker $paymentRegistrationChecker
     ) {
         parent::__construct($context);
         $this->checkoutSession = $checkoutSession;
@@ -51,6 +59,8 @@ class Callback extends Action implements CsrfAwareActionInterface
         $this->scopeConfig = $scopeConfig;
         $this->searchCriteriaBuilderFactory = $searchCriteriaBuilderFactory;
         $this->orderItemFactory = $orderItemFactory;
+        $this->lockManager = $lockManager;
+        $this->paymentRegistrationChecker = $paymentRegistrationChecker;
     }
 
     public function createCsrfValidationException(RequestInterface $request): ?InvalidRequestException
@@ -110,6 +120,7 @@ class Callback extends Action implements CsrfAwareActionInterface
             'message' => 'Callback received'
         ];
 
+        $lockedOrder = null;
         try {
             $reference = $postData['transaction']['reference']
                 ?? $postData['session']['reference']
@@ -124,11 +135,7 @@ class Callback extends Action implements CsrfAwareActionInterface
                 $this->logger->warning('ePay callback received without order reference');
                 $responseBody = ['success' => false, 'message' => 'Missing order reference'];
 
-                return $this->getResponse()
-                    ->setHeader('Content-Type', 'application/json', true)
-                    ->setHeader('X-EPay-System', $this->epayPaymentHelper->getModuleHeaderInfo(), true)
-                    ->setStatusCode(200)
-                    ->setBody(json_encode($responseBody));
+                return $this->createCallbackResponse($responseBody);
             }
 
             $responseBody = [
@@ -139,8 +146,32 @@ class Callback extends Action implements CsrfAwareActionInterface
                 'state' => $state
             ];
 
-            if ($state === 'SUCCESS') {
+            if ($state === 'SUCCESS' || $sessionState === 'EXPIRED') {
                 $order = $callbackOrder ?: $this->getOrderByIncrementId((string)$reference);
+                $orderId = (int)$order->getEntityId();
+                $lockName = EpayPaymentHelper::ORDER_PAYMENT_LOCK_PREFIX . $orderId;
+                if (!$this->lockManager->lock($lockName, 3)) {
+                    return $this->createCallbackResponse(['success' => false, 'message' => 'Order payment is busy'], 503);
+                }
+
+                $lockedOrder = $lockName;
+                $order = $this->orderRepository->get($orderId);
+            }
+
+            if ($state === 'SUCCESS') {
+                if ($order->getState() === Order::STATE_CANCELED) {
+                    $this->logger->warning('ePay payment on canceled order requires reconciliation', [
+                        'order_id' => $order->getEntityId(),
+                        'reference' => $reference,
+                        'store_id' => $order->getStoreId(),
+                        'transaction_id' => $transactionId,
+                    ]);
+                    $responseBody['message'] = 'Payment requires reconciliation for canceled order';
+                    $responseBody['orderStateChanged'] = false;
+
+                    return $this->createCallbackResponse($responseBody);
+                }
+
                 $payment = $order->getPayment();
                 $storedFee = (float)$payment->getAdditionalInformation('epay_card_fee_amount');
                 $this->applyCardFee($order, $payment, $postData);
@@ -213,12 +244,11 @@ class Callback extends Action implements CsrfAwareActionInterface
                     }
                 }
             } elseif ($sessionState === 'EXPIRED') {
-                $order = $callbackOrder ?: $this->getOrderByIncrementId((string)$reference);
-                $sessionExpired = $this->handleExpiredSession($order);
+                $sessionExpired = $this->handleExpiredSession($order, $postData['session']);
 
                 $responseBody['message'] = $sessionExpired
                     ? 'Payment session expired'
-                    : 'Payment session expiration already processed';
+                    : 'Payment session expiration ignored';
                 $responseBody['orderStateChanged'] = $sessionExpired;
             } else {
                 $responseBody['orderStateChanged'] = false;
@@ -232,23 +262,49 @@ class Callback extends Action implements CsrfAwareActionInterface
             ]);
 
             $responseBody = ['success' => false, 'message' => 'Internal error'];
+        } finally {
+            if ($lockedOrder !== null) {
+                $this->lockManager->unlock($lockedOrder);
+            }
         }
 
+        return $this->createCallbackResponse($responseBody);
+    }
+
+    private function createCallbackResponse(array $body, int $statusCode = 200)
+    {
         return $this->getResponse()
             ->setHeader('Content-Type', 'application/json', true)
             ->setHeader('X-EPay-System', $this->epayPaymentHelper->getModuleHeaderInfo(), true)
-            ->setStatusCode(200)
-            ->setBody(json_encode($responseBody));
+            ->setStatusCode($statusCode)
+            ->setBody(json_encode($body));
     }
 
-    private function handleExpiredSession(\Magento\Sales\Api\Data\OrderInterface $order): bool
+    private function handleExpiredSession(OrderInterface $order, array $session): bool
     {
-        $payment = $order->getPayment();
-        if ((bool)$payment->getAdditionalInformation('epay_session_expired')) {
+        if ($order->getState() !== Order::STATE_PENDING_PAYMENT || $this->paymentRegistrationChecker->hasPaymentReference($order)) {
             return false;
         }
 
-        $payment->setAdditionalInformation('epay_session_expired', true);
+        $payment = $order->getPayment();
+        $sessionId = $session['id'] ?? null;
+        if (!$payment || !is_string($sessionId) || $sessionId === ''
+            || $sessionId !== $payment->getAdditionalInformation('epay_payment_session_id')
+            || $sessionId === $payment->getAdditionalInformation('epay_expired_session_id')
+        ) {
+            return false;
+        }
+
+        $pointOfSaleId = trim((string)$this->scopeConfig->getValue(
+            'payment/epayepicpayment/posid',
+            ScopeInterface::SCOPE_STORE,
+            (int)$order->getStoreId()
+        ));
+        if ($pointOfSaleId === '' || ($session['pointOfSaleId'] ?? null) !== $pointOfSaleId) {
+            return false;
+        }
+
+        $payment->setAdditionalInformation('epay_expired_session_id', $sessionId);
         $order->addCommentToStatusHistory(__('ePay payment session expired.'));
 
         $orderStatusAfterCancelPayment = (string)$this->scopeConfig->getValue(
