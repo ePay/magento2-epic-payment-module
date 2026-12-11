@@ -176,7 +176,7 @@ class Callback extends Action implements CsrfAwareActionInterface
                 $storedFee = (float)$payment->getAdditionalInformation('epay_card_fee_amount');
                 $this->applyCardFee($order, $payment, $postData);
                 $feeApplied = $storedFee <= 0.0 && (float)$payment->getAdditionalInformation('epay_card_fee_amount') > 0.0;
-                $amount  = (float)$order->getGrandTotal();
+                $amount = $order->getBaseGrandTotal();
                 $isNewTransaction = $transactionId && !$payment->getLastTransId();
 
                 if ($isNewTransaction) {

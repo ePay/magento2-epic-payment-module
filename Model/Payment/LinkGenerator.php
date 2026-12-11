@@ -184,7 +184,7 @@ class LinkGenerator
 
         $arguments = [
             $order->getIncrementId(),
-            (int)round((float)$order->getGrandTotal() * 100),
+            MinorUnits::fromAmount($order->getGrandTotal(), (string)$order->getOrderCurrencyCode()),
             $order->getOrderCurrencyCode(),
             ($instantCapture ? "NO_VOID" : "OFF"),
             $acceptUrl,
