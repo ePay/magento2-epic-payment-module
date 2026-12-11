@@ -5,6 +5,9 @@
 # Payment failed messages
 "Payment failed. The order has been canceled.","Betalingen fejlede. Ordren er blevet annulleret."
 "Payment failed.","Betaling fejlet."
+"We could not confirm this payment attempt. Check your order before trying again.","Vi kunne ikke bekræfte dette betalingsforsøg. Tjek din ordre, før du prøver igen."
+"Payment status unavailable","Betalingsstatus ikke tilgængelig"
+"We could not verify the payment status on this page. Check your order before trying again.","Vi kunne ikke bekræfte betalingsstatus på denne side. Tjek din ordre, før du prøver igen."
 
 # Payment Callback
 "Order with increment_id ""%1"" was not found.","Ordre med increment_id ""%1"" blev ikke fundet."

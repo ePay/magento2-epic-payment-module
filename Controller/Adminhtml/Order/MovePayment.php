@@ -92,7 +92,7 @@ class MovePayment extends Action
     {
         $parentPayment = $parentOrder->getPayment();
         $payment = $order->getPayment();
-        $transactionId = trim((string)$parentPayment->getLastTransId());
+        $transactionId = PaymentRegistrationChecker::getTransactionId($parentPayment);
 
         $payment->setTransactionId($transactionId)
             ->setLastTransId($transactionId)
@@ -101,6 +101,7 @@ class MovePayment extends Action
             ->setCcType($parentPayment->getCcType())
             ->setCcNumberEnc($parentPayment->getCcNumberEnc())
             ->setAdditionalInformation('epay_payment_id', $transactionId)
+            ->setAdditionalInformation('epay_payment_posid', $parentPayment->getAdditionalInformation('epay_payment_posid'))
             ->setAdditionalInformation('epay_payment_moved_from_order', $parentOrder->getIncrementId())
             ->addTransaction(Transaction::TYPE_AUTH);
 

@@ -1,10 +1,10 @@
 <?php
 /** @var \Magento\Framework\View\Element\Template $block */
-$isPaymentCompleted = (bool)$block->getData('is_payment_completed');
+$hasCheckoutOrder = (bool)$block->getData('has_checkout_order');
 ?>
-<?php if ($isPaymentCompleted): ?>
-    <div class="epay-payment-completed">
-        <p><?= $block->escapeHtml(__('Thank you for your order. Your payment has been completed.')) ?></p>
+<?php if (!$hasCheckoutOrder): ?>
+    <div class="epay-payment-unconfirmed">
+        <p><?= $block->escapeHtml(__('We could not verify the payment status on this page. Check your order before trying again.')) ?></p>
     </div>
 <?php else: ?>
     <div class="epay-payment-pending"

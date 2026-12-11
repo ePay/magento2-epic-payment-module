@@ -31,7 +31,7 @@ class EpayHandler
         $this->epay_pos = $posid;
     }
 
-    public function createPaymentRequest($orderId, $amountMinorUnits, $currency, $instantCapture, $successUrl, $returnUrl=null, $failureUrl=null, $notificationUrl=null, $ageVerificationMinimumAge=null, $ageVerificationCountry=null, $customerId=null, $customerData=null, $orderLines=null, array $allowedPaymentMethods = [], bool $isPaymentLink = false)
+    public function createPaymentRequest($orderId, $amountMinorUnits, $currency, $instantCapture, $successUrl, $returnUrl=null, $failureUrl=null, $notificationUrl=null, $ageVerificationMinimumAge=null, $ageVerificationCountry=null, $customerId=null, $customerData=null, $orderLines=null, array $allowedPaymentMethods = [], bool $isPaymentLink = false, ?string $idempotencyKey = null)
     {
         $ePayParameters = array(
             "reference" => preg_replace('/[^A-Za-z0-9._-]/', '', (string)$orderId),
@@ -79,9 +79,8 @@ class EpayHandler
         $endpoint_URL = $this->base_url . ($isPaymentLink
             ? '/public/api/v1/payment-links'
             : '/public/api/v1/cit');
-        $headers = $isPaymentLink
-            ? ['Idempotency-Key' => hash('sha256', (string)$orderId)]
-            : [];
+        $idempotencyKey = $isPaymentLink ? hash('sha256', (string)$orderId) : $idempotencyKey;
+        $headers = $idempotencyKey !== null ? ['Idempotency-Key' => $idempotencyKey] : [];
         $result = $this->post($endpoint_URL, $ePayParameters, $headers);
 
         return json_decode($result);
@@ -94,46 +93,51 @@ class EpayHandler
         return $this->createPaymentRequest(...$arguments);
     }
 
-    public function capture($transactionId, $amount)
+    public function capture($transactionId, $amount, ?string $idempotencyKey = null): string
     {
-        $ePayParameters = array(
-            "amount" => $amount
-        );
+        $response = $this->sendPaymentOperation($transactionId, $amount, 'capture', $idempotencyKey);
 
-        $endpoint_URL = $this->base_url."/public/api/v1/transactions/".$transactionId."/capture";
-        
-        return $this->requireSuccessfulOperation(
-            $this->post($endpoint_URL, $ePayParameters, [], 'capture'),
-            'capture'
-        );
+        return $idempotencyKey === null ? $this->requireSuccessfulOperation($response, 'capture') : $response;
     }
 
-    public function refund($transactionId, $amount)
+    public function refund($transactionId, $amount, ?string $idempotencyKey = null): string
     {
-        $ePayParameters = array(
-            "amount" => $amount
-        );
-
-        $endpoint_URL = $this->base_url."/public/api/v1/transactions/".$transactionId."/refund";
-        
         return $this->requireSuccessfulOperation(
-            $this->post($endpoint_URL, $ePayParameters, [], 'refund'),
+            $this->sendPaymentOperation($transactionId, $amount, 'refund', $idempotencyKey),
             'refund'
         );
     }
 
-    public function void($transactionId, $amount=null)
+    public function void($transactionId, $amount = null, ?string $idempotencyKey = null): string
     {
-        $ePayParameters = array(
-            "amount" => $amount
-        );
+        $response = $this->sendPaymentOperation($transactionId, $amount ?? -1, 'void', $idempotencyKey);
 
-        $endpoint_URL = $this->base_url."/public/api/v1/transactions/".$transactionId."/void";
-        
-        return $this->requireSuccessfulOperation(
-            $this->post($endpoint_URL, $ePayParameters, [], 'void'),
-            'void'
+        return $idempotencyKey === null ? $this->requireSuccessfulOperation($response, 'void') : $response;
+    }
+
+    private function sendPaymentOperation(string $transactionId, int $amount, string $operation, ?string $key): string
+    {
+        $parameters = ['amount' => $amount];
+        if ($operation === 'capture') {
+            $parameters['voidRemaining'] = false;
+        }
+
+        return $this->post(
+            $this->base_url . '/public/api/v1/transactions/' . rawurlencode($transactionId) . '/' . $operation,
+            $parameters,
+            $key === null ? [] : ['Idempotency-Key' => $key],
+            $operation
         );
+    }
+
+    public function getTransaction(string $transactionId): object
+    {
+        $result = json_decode($this->get($this->base_url . '/public/api/v1/transactions/' . rawurlencode($transactionId)));
+        if (!is_object($result)) {
+            throw new LocalizedException(__('The ePay payment status could not be verified.'));
+        }
+
+        return $result;
     }
 
     public function delete_subscription($subscription_id)
@@ -229,7 +233,7 @@ class EpayHandler
         curl_setopt($ch, CURLOPT_POST, true);
         curl_setopt($ch, CURLOPT_POSTFIELDS, $jsonData);
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, self::CONNECT_TIMEOUT_SECONDS);
-        curl_setopt($ch, CURLOPT_TIMEOUT, self::REQUEST_TIMEOUT_SECONDS);
+        curl_setopt($ch, CURLOPT_TIMEOUT, $operation === 'request' ? self::REQUEST_TIMEOUT_SECONDS : 60);
 
         $result = curl_exec($ch);
         $curlError = curl_error($ch);

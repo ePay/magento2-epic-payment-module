@@ -4,11 +4,15 @@ declare(strict_types=1);
 namespace Epay\Magento2EpicPaymentModule\Model;
 
 use Epay\Magento2EpicPaymentModule\Model\Payment\EpayHandler;
+use Epay\Magento2EpicPaymentModule\Model\Payment\AuthorizationOperations;
+use Epay\Magento2EpicPaymentModule\Model\Payment\MinorUnits;
+use Epay\Magento2EpicPaymentModule\Model\Payment\PaymentRegistrationChecker;
 use Magento\Framework\Api\AttributeValueFactory;
 use Magento\Framework\Api\ExtensionAttributesFactory;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Data\Collection\AbstractDb;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Model\Context;
 use Magento\Framework\Model\ResourceModel\AbstractResource;
 use Magento\Framework\Registry;
@@ -16,7 +20,7 @@ use Magento\Payment\Helper\Data as PaymentHelper;
 use Magento\Payment\Model\Method\AbstractMethod;
 use Magento\Payment\Model\Method\Logger as MethodLogger;
 use Magento\Framework\Message\ManagerInterface;
-use Magento\Sales\Model\Order\Payment\Transaction as PaymentTransaction;
+use Magento\Sales\Model\Order\Invoice;
 use Magento\Store\Model\ScopeInterface;
 use Psr\Log\LoggerInterface;
 
@@ -39,6 +43,7 @@ abstract class AbstractPaymentMethod extends AbstractMethod
     private LoggerInterface $psrLogger;
     private RequestInterface $request;
     private ManagerInterface $messageManager;
+    private AuthorizationOperations $authorizationOperations;
     protected ScopeConfigInterface $scopeConfig;
 
     public function __construct(
@@ -53,6 +58,7 @@ abstract class AbstractPaymentMethod extends AbstractMethod
         LoggerInterface $psrLogger,
         RequestInterface $request,
         ManagerInterface $messageManager,
+        AuthorizationOperations $authorizationOperations,
         ?AbstractResource $resource = null,
         ?AbstractDb $resourceCollection = null,
         array $data = []
@@ -60,9 +66,8 @@ abstract class AbstractPaymentMethod extends AbstractMethod
         parent::__construct($context, $registry, $extensionFactory, $customAttributeFactory, $paymentData, $scopeConfig, $methodLogger, $resource, $resourceCollection, $data);
 
         $this->scopeConfig = $scopeConfig;
-        $apikey = $this->scopeConfig->getValue('payment/' . self::SHARED_CONFIG_CODE . '/apikey', ScopeInterface::SCOPE_STORE);
         $this->epayHandler = $epayHandler;
-        $this->epayHandler->setAuthData($apikey);
+        $this->authorizationOperations = $authorizationOperations;
         $this->psrLogger = $psrLogger;
         $this->request = $request;
         $this->messageManager = $messageManager;
@@ -87,13 +92,21 @@ abstract class AbstractPaymentMethod extends AbstractMethod
     public function capture(\Magento\Payment\Model\InfoInterface $payment, $amount): self
     {
         $order = $payment->getOrder();
-        if ($order && (float)$payment->getAmountPaid() >= (float)$order->getGrandTotal()) {
-            return $this;
+        $invoice = $payment->getData('epay_capture_invoice');
+        $payment->unsetData('epay_capture_invoice');
+        $invoiceAmount = $invoice instanceof Invoice ? $invoice->getGrandTotal() : $this->sameCurrencyAmount($order, $amount);
+        $quantities = [];
+        if ($invoice instanceof Invoice) {
+            foreach ($invoice->getAllItems() as $item) {
+                $quantities[(int)$item->getOrderItemId()] = (string)$item->getQty();
+            }
+            ksort($quantities);
         }
 
-        $this->epayHandler->capture($payment->getLastTransId(), $this->convertAmountToMinorunits($amount));
-        $payment->setTransactionId($payment->getLastTransId());
-        $payment->setIsTransactionClosed(true);
+        $intent = hash('sha256', json_encode([
+            (int)$order->getEntityId(), (int)($invoice ? $invoice->getId() : 0), $quantities,
+        ], JSON_THROW_ON_ERROR));
+        $this->processAuthorization($payment, 'CAPTURE', $invoiceAmount, $intent);
 
         return $this;
     }
@@ -102,7 +115,7 @@ abstract class AbstractPaymentMethod extends AbstractMethod
     {
         $payment = $this->getData('info_instance');
         $order = $payment ? $payment->getOrder() : null;
-        if ($order && (float)$payment->getAmountPaid() >= (float)$order->getGrandTotal()) {
+        if ($order && $this->isFullyCaptured($payment)) {
             return false;
         }
 
@@ -116,8 +129,7 @@ abstract class AbstractPaymentMethod extends AbstractMethod
             return parent::canVoid();
         }
 
-        $order = $payment->getOrder();
-        if ($order && (float)$payment->getAmountPaid() >= (float)$order->getGrandTotal()) {
+        if ($payment->getOrder() && $this->isFullyCaptured($payment)) {
             return false;
         }
 
@@ -127,12 +139,44 @@ abstract class AbstractPaymentMethod extends AbstractMethod
     public function refund(\Magento\Payment\Model\InfoInterface $payment, $amount): self
     {
         $order = $payment->getOrder();
-        $lastTxId = $payment->getLastTransId();
-        $this->psrLogger->info('Starting refund', ['order' => $order ? $order->getIncrementId() : null, 'amount' => $amount, 'parent_tx_id' => $lastTxId]);
+        $transactionId = PaymentRegistrationChecker::getTransactionId($payment);
+        $pointOfSaleId = $this->configureGateway($payment, $transactionId);
+        $currency = (string)$order->getOrderCurrencyCode();
+        $creditmemo = $payment->getCreditmemo();
+        $refundAmount = MinorUnits::fromAmount(
+            $creditmemo ? $creditmemo->getGrandTotal() : $this->sameCurrencyAmount($order, $amount),
+            $currency
+        );
+        $refunded = MinorUnits::fromAmount($payment->getAmountRefunded() ?? 0, $currency);
+        $transaction = $this->epayHandler->getTransaction($transactionId);
+        if (($transaction->transaction->id ?? null) !== $transactionId
+            || ($transaction->transaction->pointOfSaleId ?? null) !== $pointOfSaleId
+            || ($transaction->transaction->currency ?? null) !== $currency
+            || ($transaction->aggregates->refunded ?? null) !== $refunded
+        ) {
+            throw new LocalizedException(__('The ePay refund must be reconciled before another operation can be submitted.'));
+        }
 
-        $this->epayHandler->refund($lastTxId, $this->convertAmountToMinorunits($amount));
-        $payment->setTransactionId($lastTxId)->setParentTransactionId($lastTxId)->setIsTransactionClosed(1)->addTransaction(PaymentTransaction::TYPE_REFUND);
-        $payment->registerRefundNotification($amount);
+        $key = hash('sha256', implode('|', ['refund', $transactionId, $payment->getRefundTransactionId(), $refunded, $refundAmount]));
+        $result = json_decode($this->epayHandler->refund($transactionId, $refundAmount, $key));
+        $operationIds = [];
+        foreach ($result->operations ?? [] as $operation) {
+            if (($operation->success ?? false) !== true || ($operation->state ?? 'SUCCESS') !== 'SUCCESS'
+                || empty($operation->operationId)
+            ) {
+                throw new LocalizedException(__('The ePay refund must be reconciled before another operation can be submitted.'));
+            }
+            $operationIds[] = $operation->operationId;
+        }
+        if ($operationIds === []) {
+            throw new LocalizedException(__('The ePay refund could not be verified.'));
+        }
+
+        $payment->setAdditionalInformation('epay_payment_id', $transactionId);
+        $payment->setTransactionId($operationIds[0]);
+        $payment->setLastTransId($operationIds[0]);
+        $payment->setIsTransactionClosed(true);
+        $payment->setTransactionAdditionalInfo('epay_operation_ids', $operationIds);
 
         return $this;
     }
@@ -166,11 +210,7 @@ abstract class AbstractPaymentMethod extends AbstractMethod
 
     public function void(\Magento\Payment\Model\InfoInterface $payment): self
     {
-        $lastTxId = $payment->getLastTransId();
-        $this->psrLogger->info('Void start', ['transaction_id' => $lastTxId]);
-        $this->epayHandler->void($lastTxId, -1);
-
-        $payment->setTransactionId($lastTxId)->setParentTransactionId($lastTxId)->setIsTransactionClosed(1)->addTransaction(PaymentTransaction::TYPE_VOID);
+        $this->processAuthorization($payment, 'VOID', null, hash('sha256', 'void|' . $payment->getOrder()->getEntityId()));
 
         return $this;
     }
@@ -221,8 +261,61 @@ abstract class AbstractPaymentMethod extends AbstractMethod
         return in_array($countryId, array_map('trim', explode(',', $specificCountries)), true);
     }
 
-    private function convertAmountToMinorunits($amount): int
+    private function processAuthorization(\Magento\Payment\Model\InfoInterface $payment, string $type, $amount, string $intent): void
     {
-        return (int)round(((float)$amount) * 100);
+        $transactionId = PaymentRegistrationChecker::getTransactionId($payment);
+        $currency = (string)$payment->getOrder()->getOrderCurrencyCode();
+        $result = $this->authorizationOperations->execute(
+            $transactionId,
+            $this->configureGateway($payment, $transactionId),
+            $currency,
+            MinorUnits::fromAmount($payment->getAmountPaid() ?? 0, $currency),
+            $type,
+            $type === 'VOID' ? null : MinorUnits::fromAmount($amount, $currency),
+            $intent
+        );
+
+        $payment->setAdditionalInformation('epay_payment_id', $transactionId);
+        $payment->setTransactionId($result['id']);
+        $payment->setParentTransactionId($transactionId);
+        $payment->setIsTransactionPending(false);
+        $payment->setIsTransactionClosed(true);
+        $payment->setShouldCloseParentTransaction($result['remaining'] === 0);
+        $payment->setTransactionAdditionalInfo('epay_operation_id', $result['id']);
+        $payment->setTransactionAdditionalInfo('epay_amount_minor', $result['amount']);
+    }
+
+    private function isFullyCaptured(\Magento\Payment\Model\InfoInterface $payment): bool
+    {
+        $order = $payment->getOrder();
+        $currency = (string)$order->getOrderCurrencyCode();
+
+        return MinorUnits::fromAmount($payment->getAmountPaid() ?? 0, $currency) >=
+            MinorUnits::fromAmount($order->getGrandTotal(), $currency);
+    }
+
+    private function sameCurrencyAmount($order, $amount)
+    {
+        if ($order->getOrderCurrencyCode() !== $order->getBaseCurrencyCode()) {
+            throw new LocalizedException(__('The ePay amount in the order currency could not be determined.'));
+        }
+
+        return $amount;
+    }
+
+    private function configureGateway(\Magento\Payment\Model\InfoInterface $payment, string $transactionId): string
+    {
+        $storeId = (int)$payment->getOrder()->getStoreId();
+        $apiKey = trim((string)$this->scopeConfig->getValue('payment/' . self::SHARED_CONFIG_CODE . '/apikey', ScopeInterface::SCOPE_STORE, $storeId));
+        $pointOfSaleId = trim((string)$payment->getAdditionalInformation('epay_payment_posid'));
+        if ($pointOfSaleId === '') {
+            $pointOfSaleId = trim((string)$this->scopeConfig->getValue('payment/' . self::SHARED_CONFIG_CODE . '/posid', ScopeInterface::SCOPE_STORE, $storeId));
+        }
+        if ($transactionId === '' || $apiKey === '' || $pointOfSaleId === '') {
+            throw new LocalizedException(__('The ePay authorization could not be identified.'));
+        }
+        $this->epayHandler->setAuthData($apiKey, $pointOfSaleId);
+
+        return $pointOfSaleId;
     }
 }
