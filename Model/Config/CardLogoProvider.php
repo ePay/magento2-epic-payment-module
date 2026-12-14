@@ -20,6 +20,9 @@ class CardLogoProvider
         'discover' => ['file' => 'discover.svg', 'alt' => 'Discover'],
         'jcb' => ['file' => 'jcb.svg', 'alt' => 'JCB'],
         'maestro' => ['file' => 'maestro.svg', 'alt' => 'Maestro'],
+        'applepay' => ['file' => 'applepay.svg', 'alt' => 'Apple Pay'],
+        'googlepay' => ['file' => 'googlepay.svg', 'alt' => 'Google Pay'],
+        'mobilepay' => ['file' => 'mobilepay.svg', 'alt' => 'MobilePay'],
         'anyday' => ['file' => 'anyday.svg', 'alt' => 'Anyday'],
         'klarna' => ['file' => 'klarna.svg', 'alt' => 'Klarna'],
         'viabill' => ['file' => 'viabill.svg', 'alt' => 'ViaBill'],
@@ -29,10 +32,10 @@ class CardLogoProvider
 
     private const PAYMENT_METHOD_LOGOS = [
         'epayepicpayment_anyday' => [['file' => 'anyday.svg', 'alt' => 'Anyday']],
-        'epayepicpayment_applepay' => [['file' => 'applepay.svg', 'alt' => 'Apple Pay']],
-        'epayepicpayment_googlepay' => [['file' => 'googlepay.svg', 'alt' => 'Google Pay']],
+        'epayepicpayment_applepay' => ['applepay'],
+        'epayepicpayment_googlepay' => ['googlepay'],
         'epayepicpayment_klarna' => [['file' => 'klarna.svg', 'alt' => 'Klarna']],
-        'epayepicpayment_mobilepay' => [['file' => 'mobilepay.svg', 'alt' => 'MobilePay']],
+        'epayepicpayment_mobilepay' => ['mobilepay'],
         'epayepicpayment_swish' => [['file' => 'swish.svg', 'alt' => 'Swish']],
         'epayepicpayment_viabill' => [['file' => 'viabill.svg', 'alt' => 'ViaBill']],
     ];
