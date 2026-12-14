@@ -22,7 +22,6 @@ class LinkGenerator
     ];
 
     private const ALLOWED_PAYMENT_METHODS = [
-        'epayepicpayment' => 'CARD',
         'epayepicpayment_anyday' => 'ANYDAY',
         'epayepicpayment_applepay' => 'APPLE_PAY',
         'epayepicpayment_googlepay' => 'GOOGLE_PAY',
@@ -60,7 +59,7 @@ class LinkGenerator
 
     public function supportsPaymentMethod(string $paymentMethodCode): bool
     {
-        return isset(self::ALLOWED_PAYMENT_METHODS[$paymentMethodCode]);
+        return $paymentMethodCode === 'epayepicpayment' || isset(self::ALLOWED_PAYMENT_METHODS[$paymentMethodCode]);
     }
 
     public function generateLink(OrderInterface $order): string

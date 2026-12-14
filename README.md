@@ -1,6 +1,6 @@
 # ePay Payment Solutions - Gateway for Magento 2
 
-**Version:** 4.0.45
+**Version:** 4.0.46
 **License:** MIT
 
 Integrates the ePay payment gateway with Magento 2.
@@ -84,6 +84,11 @@ All payment transactions are handled by ePay Payment Solutions.
 - Service API endpoint: <https://payments.epay.eu>
 
 ## Changelog
+
+### 4.0.46
+
+- Add Apple Pay, Google Pay, and MobilePay as selectable logos for the main ePay payment method in checkout.
+- Omit `allowedPaymentMethods` from payment session and payment link requests for the main ePay payment method so ePay uses the Point of Sale configuration. Dedicated payment methods still send their own filters.
 
 ### 4.0.45
 
