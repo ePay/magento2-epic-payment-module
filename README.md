@@ -1,6 +1,6 @@
 # ePay Payment Solutions - Gateway for Magento 2
 
-**Version:** 4.0.46
+**Version:** 4.0.47
 **License:** MIT
 
 Integrates the ePay payment gateway with Magento 2.
@@ -84,6 +84,10 @@ All payment transactions are handled by ePay Payment Solutions.
 - Service API endpoint: <https://payments.epay.eu>
 
 ## Changelog
+
+### 4.0.47
+
+- Fix checkout redirects for MobilePay, Apple Pay, Google Pay, Anyday, Klarna, Swish, and ViaBill. Orders placed with these dedicated methods now start in `pending_payment` so customers reach the ePay payment window instead of an empty cart.
 
 ### 4.0.46
 
