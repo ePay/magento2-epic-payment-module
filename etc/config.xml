@@ -25,6 +25,7 @@
                 <model>Epay\Magento2EpicPaymentModule\Model\AnydayPaymentMethod</model>
                 <title>Anyday</title>
                 <sort_order>20</sort_order>
+                <payment_action>authorize</payment_action>
                 <allowspecific>0</allowspecific>
                 <specificcountry></specificcountry>
                 <allowed_currencies></allowed_currencies>
@@ -34,6 +35,7 @@
                 <model>Epay\Magento2EpicPaymentModule\Model\ApplePayPaymentMethod</model>
                 <title>Apple Pay</title>
                 <sort_order>30</sort_order>
+                <payment_action>authorize</payment_action>
                 <allowspecific>0</allowspecific>
                 <specificcountry></specificcountry>
                 <allowed_currencies></allowed_currencies>
@@ -43,6 +45,7 @@
                 <model>Epay\Magento2EpicPaymentModule\Model\GooglePayPaymentMethod</model>
                 <title>Google Pay</title>
                 <sort_order>40</sort_order>
+                <payment_action>authorize</payment_action>
                 <allowspecific>0</allowspecific>
                 <specificcountry></specificcountry>
                 <allowed_currencies></allowed_currencies>
@@ -52,6 +55,7 @@
                 <model>Epay\Magento2EpicPaymentModule\Model\KlarnaPaymentMethod</model>
                 <title>Klarna</title>
                 <sort_order>50</sort_order>
+                <payment_action>authorize</payment_action>
                 <allowspecific>0</allowspecific>
                 <specificcountry></specificcountry>
                 <allowed_currencies></allowed_currencies>
@@ -61,6 +65,7 @@
                 <model>Epay\Magento2EpicPaymentModule\Model\MobilePayPaymentMethod</model>
                 <title>MobilePay</title>
                 <sort_order>60</sort_order>
+                <payment_action>authorize</payment_action>
                 <allowspecific>0</allowspecific>
                 <specificcountry></specificcountry>
                 <allowed_currencies></allowed_currencies>
@@ -70,6 +75,7 @@
                 <model>Epay\Magento2EpicPaymentModule\Model\SwishPaymentMethod</model>
                 <title>Swish</title>
                 <sort_order>70</sort_order>
+                <payment_action>authorize</payment_action>
                 <allowspecific>0</allowspecific>
                 <specificcountry></specificcountry>
                 <allowed_currencies></allowed_currencies>
@@ -79,6 +85,7 @@
                 <model>Epay\Magento2EpicPaymentModule\Model\ViaBillPaymentMethod</model>
                 <title>ViaBill</title>
                 <sort_order>80</sort_order>
+                <payment_action>authorize</payment_action>
                 <allowspecific>0</allowspecific>
                 <specificcountry></specificcountry>
                 <allowed_currencies></allowed_currencies>
